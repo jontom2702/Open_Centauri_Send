@@ -1,0 +1,49 @@
+name: Bug report
+description: Something didn't work when sending a print
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. The log file usually shows what went wrong, so please attach it.
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin version
+      description: Shown at the bottom of the setup window, for example v1.7.3.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: orca
+    attributes:
+      label: OrcaSlicer version
+      description: For example 2.5.3. Say if it's a Flatpak or AppImage on Linux.
+    validations:
+      required: true
+  - type: input
+    id: cosmos
+    attributes:
+      label: COSMOS version on the printer
+      description: Shown on the printer or in Mainsail/Fluidd.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, which options were ticked, and any message that appeared.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Paste the end of centauri_cosmos_send.log, which sits next to the plugin file in Orca's plugin folder.
+      render: text
