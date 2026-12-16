@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0
+
+- New setup window. Each filament gets a card with a button for every Canvas lane, showing the spool colour and material, so you pick a lane with one click instead of a dropdown. Options are cards with switches, and the buttons sit in a bar at the bottom.
+- The window follows light and dark mode and is a little larger, so four filaments fit with scrolling.
+- Nothing about how the plugin works has changed.
+
 ## 1.7.3
 
 - The plugin now always talks to the printer directly. Before, it followed the

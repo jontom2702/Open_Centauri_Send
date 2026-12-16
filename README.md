@@ -10,7 +10,10 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot.png" width="460" alt="The setup window shown when sending a print">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
+    <img src="assets/screenshot.png" width="520" alt="The setup window shown when sending a print">
+  </picture>
 </p>
 
 ## What it does
@@ -24,7 +27,7 @@ It also adds a few options that apply to that one print only:
 - **Purge old filament.** Purges into the waste tray before the print, with an optional length.
 - **Timelapse.** Adds a frame at each layer change.
 
-Nothing happens unless you tick it, and **Send unchanged** sends the file exactly as Orca made it.
+Nothing happens unless you switch it on, and **Send unchanged** sends the file exactly as Orca made it.
 
 ## Requirements
 
@@ -44,8 +47,8 @@ Orca may ask for permission when the plugin connects to your printer or edits th
 
 1. Slice as usual with your Centauri profile.
 2. Click **Send Print**. The setup window opens and reads the printer.
-3. Choose a lane for each filament. **Auto match** picks the closest loaded lane for each one, matching the material first and then the colour.
-4. Tick any per-print options you want.
+3. Click a lane for each filament. **Auto match** picks the closest loaded lane for each one, matching the material first and then the colour.
+4. Switch on any per-print options you want.
 5. Click **Apply & send**.
 
 The window won't let you continue if a chosen lane is empty, two filaments share a lane, the printer is busy, or AFC reports an error. The reason is shown in the window.
@@ -60,9 +63,9 @@ Lane changes are made on the printer with `SET_MAP`, the same as from the printe
 
 **Purge old filament.** Adds `PURGE` after `PRINT_START`, once the nozzle is hot. It purges into the waste tray and cleans the nozzle. Leave the length empty to use the printer's own default, or enter 1 to 1000 mm. It is useful after switching filament.
 
-**Timelapse.** Adds `TIMELAPSE_TAKE_FRAME` at each layer change. It appears only when the Moonraker timelapse component is installed, and ticking it turns on layer timelapse on the printer if it isn't already.
+**Timelapse.** Adds `TIMELAPSE_TAKE_FRAME` at each layer change. It appears only when the Moonraker timelapse component is installed, and turning it on also enables layer timelapse on the printer if it isn't already.
 
-The plugin changes nothing else in the file. The extra lines above go in only when you tick the option.
+The plugin changes nothing else in the file. The extra lines above go in only when you switch the option on.
 
 ## Tested on
 

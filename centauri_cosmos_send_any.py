@@ -6,7 +6,7 @@
 # name = "Centauri COSMOS Send"
 # description = "For the Elegoo Centauri Carbon on COSMOS firmware: pick which Canvas lane each filament uses when you hit Send Print, plus per-print options: quick resonance check, bed mesh, purge old filament and timelapse."
 # author = "Red Beard Custom Printing"
-# version = "1.7.3"
+# version = "1.8.0"
 # ///
 import json
 import os
@@ -26,7 +26,7 @@ except ImportError:
     orca = None
 
 MAX_JOB_BYTES = 1024 * 1024 * 1024
-VERSION = "v1.7.3"
+VERSION = "v1.8.0"
 WINDOW_LOAD_SECONDS = 20  # the setup page must ask for the printer within this
 WINDOW_IDLE_SECONDS = 600  # a window nobody answers is closed after this
 JOB_WINDOW_BYTES = 4 * 1024 * 1024  # read_job looks at this much of each end of a big file
@@ -702,72 +702,108 @@ def view_state(snap, job):
 # --- the window
 
 PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--fg:#1c2330;--bg:#f3f4f7;--dim:#667085;--acc:#1f8f7e;--accfg:#fff;--bad:#c23a3a;--warn:#a85f00;--line:rgba(127,127,127,.26);--card:rgba(127,127,127,.09)}
+@media (prefers-color-scheme:dark){:root{--fg:#e8ebf0;--bg:#1b1f26;--dim:#9aa3b2;--acc:#38b9a4;--accfg:#04201a;--bad:#ff8080;--warn:#f0b34a}}
 *{box-sizing:border-box}
-body{margin:0;padding:16px;font:14px system-ui,sans-serif;background:var(--orca-bg,#fff);color:var(--orca-fg,#222)}
-h1{font-size:17px;margin:0 0 2px;overflow-wrap:anywhere}h2{font-size:13px;margin:16px 0 6px;opacity:.75}
-.top{display:flex;gap:12px;align-items:center}.top img{width:72px;height:72px;object-fit:contain}
-.dim{opacity:.7;font-size:12px}table{width:100%;border-collapse:collapse}td{padding:4px 6px}
-.dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #8888;vertical-align:-2px}
-select{width:100%;padding:4px;background:var(--orca-bg,#fff);color:inherit}
-label{display:block;padding:3px 0}.warn{color:#c77700}.bad{color:#d03030}#message{min-height:20px;margin-top:10px}
-.feet{display:flex;gap:8px;margin-top:10px;justify-content:flex-end;flex-wrap:wrap}.feet .gap{flex:1}
-button{padding:6px 12px;cursor:pointer}button.main{background:var(--orca-accent,#2a7);color:#fff;border:0;border-radius:3px}
-button:disabled{opacity:.5;cursor:default}
-</style></head><body>
-<div class="top"><img id="thumb" hidden alt=""><div><h1 id="name"></h1><div class="dim" id="facts"></div><div class="dim" id="status">Reading the printer...</div></div></div>
-<div id="mapbox" hidden><h2>FILAMENT TO LANE</h2><table id="map"></table></div>
-<h2>THIS PRINT ONLY</h2><div id="options"></div>
-<label id="shaperrow"><input type="checkbox" id="quick_shaper"> Quick resonance check (about a minute, this print only)
-<span class="dim">nothing is saved</span></label>
-<label id="meshrow"><input type="checkbox" id="bed_mesh"> Level the bed first (new bed mesh, adds a few minutes)
-<span class="dim" id="meshnote"></span></label>
-<label id="purgerow"><input type="checkbox" id="purge"> Purge old filament
-<input type="number" id="purge_length" min="1" max="1000" step="1" style="width:80px" placeholder="default"> mm
-<span class="dim" id="purgenote"></span></label>
-<label id="tl" hidden><input type="checkbox" id="timelapse"> Timelapse <span class="dim" id="tlnote"></span></label>
+body{margin:0;background:var(--orca-bg,var(--bg));color:var(--orca-fg,var(--fg));font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{padding:16px 18px 92px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.dim{color:var(--dim);font-size:12px}
+.hero{position:relative;overflow:hidden;display:flex;gap:14px;align-items:center;padding-top:18px}
+.hero:before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#e5484d 0 25%,#f5a524 25% 50%,#2fb6a8 50% 75%,#8896ab 75%)}
+#thumbbox{width:76px;height:76px;flex:none;border-radius:12px;background:rgba(127,127,127,.14);display:flex;align-items:center;justify-content:center;overflow:hidden}
+#thumbbox img{width:100%;height:100%;object-fit:contain}#thumbbox svg{width:38px;height:38px;color:var(--dim)}
+.info{min-width:0}h1{font-size:18px;line-height:1.25;margin:0 0 8px;overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;background:rgba(127,127,127,.14);font-size:12px}
+.chip.st:before{content:"";width:7px;height:7px;border-radius:50%;background:#8896ab}.chip.st.ok:before{background:#2fb67a}.chip.st.busy:before{background:#f5a524}
+h2{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);margin:20px 4px 8px;font-weight:600}
+.sp{position:relative;display:inline-block;flex:none;width:28px;height:28px;border-radius:50%;background:var(--c,#8896ab);border:1px solid rgba(127,127,127,.7)}
+.sp:after{content:"";position:absolute;top:8px;left:8px;right:8px;bottom:8px;border-radius:50%;background:var(--orca-bg,var(--bg));border:1px solid rgba(127,127,127,.55)}
+.sp.empty{background:transparent;border:2px dashed rgba(127,127,127,.55)}.sp.empty:after{display:none}
+.fil{margin-top:10px}.fh{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ft{font-weight:600}.fmeta{flex:1;min-width:0}.fto{font-size:13px;color:var(--acc);font-weight:600}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.lane{display:flex;align-items:center;gap:9px;padding:8px 10px;text-align:left;border-radius:11px;border:1.5px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.lane:hover:not(:disabled){border-color:var(--acc)}.lane.on{border-color:var(--acc);background:rgba(56,185,164,.14);box-shadow:0 0 0 1px var(--acc) inset}
+.lane:disabled{cursor:default;opacity:.55}.lane .ln{font-weight:600;font-size:13px;line-height:1.2}
+#options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opt{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px;padding:12px 14px;cursor:pointer}
+.opt .ic{order:1;width:22px;height:22px;color:var(--acc);flex:none}.opt .tt{order:2;flex:1;min-width:0}.opt input[type=checkbox]{order:3}
+.opt .tx{font-weight:600}.opt .more{flex-basis:100%;order:4;display:flex;align-items:center;gap:6px;padding-left:32px}
+.opt input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:38px;height:22px;margin:0;border-radius:11px;background:rgba(127,127,127,.42);cursor:pointer;transition:background .15s}
+.opt input[type=checkbox]:after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35);transition:transform .15s}
+.opt input[type=checkbox]:checked{background:var(--acc)}.opt input[type=checkbox]:checked:after{transform:translateX(16px)}
+.opt.off{opacity:.55;cursor:default}.opt.off input{cursor:default}
+.opt input[type=number]{width:74px;padding:3px 6px;border-radius:7px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
+#message div{margin-top:10px;padding:9px 12px;border-radius:10px;border-left:4px solid;font-size:13px}
+#message .bad{background:rgba(220,60,60,.12);border-color:var(--bad);color:var(--bad)}#message .warn{background:rgba(240,170,40,.13);border-color:var(--warn);color:var(--warn)}
+#message .prog{background:var(--card);border-color:var(--acc);color:var(--fg)}
+#ver{margin:14px 4px 0;font-size:11px;overflow-wrap:anywhere}
+.foot{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;background:var(--orca-bg,var(--bg));border-top:1px solid var(--line)}.foot .gap{flex:1}
+button.btn{padding:7px 14px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;cursor:pointer}
+button.btn:hover:not(:disabled){border-color:var(--acc)}button.btn.ghost{background:transparent}
+button.btn.main{background:var(--acc);color:var(--accfg);border-color:var(--acc);font-weight:600;padding:7px 18px}
+button.btn:disabled{opacity:.45;cursor:default}
+</style></head><body><div class="wrap">
+<div class="card hero"><div id="thumbbox"><img id="thumb" hidden alt=""><svg id="thumbph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h5c4 0 4 6 8 6M3 10h5c3 0 3-2 5-2M3 14h5c3 0 3 2 5 2M3 18h5c4 0 4-6 8-6"/><path d="M16 12h5M18.5 9.5 21 12l-2.5 2.5"/></svg></div>
+<div class="info"><h1 id="name"></h1><div class="chips"><span id="facts" class="chips"></span><span class="chip st" id="status">Reading the printer...</span></div></div></div>
+<div id="mapbox" hidden><h2>Filament to lane</h2><div id="map"></div></div>
+<h2>This print only</h2>
+<div id="options">
+<label class="card opt" id="shaperrow"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3l2.5-7 4 14 3-10 2 3h5.5"/></svg><input type="checkbox" id="quick_shaper"><span class="tt"><span class="tx">Quick resonance check</span><br><span class="dim">About a minute. This print only, nothing is saved.</span></span></label>
+<label class="card opt" id="meshrow"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><input type="checkbox" id="bed_mesh"><span class="tt"><span class="tx">Level the bed first</span><br><span class="dim">New bed mesh, adds a few minutes. <span id="meshnote"></span></span></span></label>
+<label class="card opt" id="purgerow"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg><input type="checkbox" id="purge"><span class="tt"><span class="tx">Purge old filament</span><br><span class="dim">Clears the nozzle into the waste tray. <span id="purgenote"></span></span></span><span class="more"><input type="number" id="purge_length" min="1" max="1000" step="1" placeholder="default"> <span class="dim">mm</span></span></label>
+<label class="card opt" id="tl" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><input type="checkbox" id="timelapse"><span class="tt"><span class="tx">Timelapse</span><br><span class="dim">A frame at every layer. <span id="tlnote"></span></span></span></label>
+</div>
 <div id="message"></div>
-<div class="dim" id="ver" style="margin-top:8px"></div>
-<div class="feet"><button id="refresh">Refresh</button><button id="auto">Auto match</button><span class="gap"></span>
-<button id="cancel">Cancel send</button><button id="skip">Send unchanged</button><button id="apply" class="main" disabled>Apply &amp; send</button></div>
+<div class="dim" id="ver"></div></div>
+<div class="foot"><button class="btn ghost" id="refresh">Refresh</button><button class="btn ghost" id="auto">Auto match</button><span class="gap"></span>
+<button class="btn ghost" id="cancel">Cancel send</button><button class="btn" id="skip">Send unchanged</button><button id="apply" class="btn main" disabled>Apply &amp; send</button></div>
 <script>
 const job=__JOB__;const $=id=>document.getElementById(id);let view=null,mapping={},busy=false;
 const send=m=>window.orca.postMessage(m);
 const text=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e};
-const dot=c=>{const s=document.createElement('span');s.className='dot';if(/^#?[0-9a-f]{3,8}$/i.test(c||''))s.style.background=c[0]=='#'?c:'#'+c;return s};
+const spool=(c,empty)=>{const s=document.createElement('span');s.className='sp'+(empty?' empty':'');if(/^#?[0-9a-f]{3,8}$/i.test(c||''))s.style.setProperty('--c',c[0]=='#'?c:'#'+c);return s};
+const laneName=n=>{const m=/_(\d+)$/.exec(n||'');return m?'Lane '+m[1]:(n||'')};
 $('name').textContent=job.name;$('ver').textContent='Plugin '+job.plugin;
-$('facts').textContent=[job.time,job.tools.map(t=>'T'+t.tool+' '+t.material).join(', ')].filter(Boolean).join(' | ');
-if(job.thumbnail){$('thumb').src='data:image/png;base64,'+job.thumbnail;$('thumb').hidden=false}
+for(const part of [job.time,job.tools.map(t=>'T'+t.tool+' '+t.material).join(' / ')].filter(Boolean))$('facts').append(text('span',part,'chip'));
+if(job.thumbnail){$('thumb').src='data:image/png;base64,'+job.thumbnail;$('thumb').hidden=false;$('thumbph').style.display='none'}
 function problems(){const out=[];if(!view)return ['-'];if(view.blocked)out.push(view.blocked);
  if(view.afc&&!view.bypass){const seen={};for(const t of job.tools){const n=mapping[t.tool],l=view.lanes.find(x=>x.name==n);
   if(!l)out.push('T'+t.tool+' has no lane.');else if(!l.filled)out.push('T'+t.tool+': '+n+' has no filament.');
   else if(seen[n]&&!view.share)out.push(n+' is used twice.');seen[n]=1}}return out}
 function warnings(){const out=[];if(!view||!view.afc||view.bypass)return out;for(const t of job.tools){const l=view.lanes.find(x=>x.name==mapping[t.tool]);
  if(l&&l.material&&t.material&&l.material.replace(/\W/g,'').toUpperCase()!=t.material.replace(/\W/g,'').toUpperCase())out.push('T'+t.tool+' was sliced for '+t.material+', '+l.name+' has '+l.material+'.')}return out}
-function drawMap(){const table=$('map');table.textContent='';for(const t of job.tools){const r=table.insertRow();
- const a=r.insertCell();a.append(dot(t.colour),' T'+t.tool+' '+t.material);r.insertCell().textContent=t.grams?t.grams.toFixed(1)+' g':'';
- r.insertCell().textContent='to';const c=r.insertCell();const s=document.createElement('select');
- for(const l of view.lanes){const o=document.createElement('option');o.value=l.name;o.textContent=l.name+' ('+l.extruder+') '+(l.filled?l.material||'unset':'empty');s.append(o)}
- s.value=mapping[t.tool]||'';s.onchange=()=>choose(t.tool,s.value);c.append(s);
- const l=view.lanes.find(x=>x.name==mapping[t.tool]);r.insertCell().append(dot(l?l.colour:''))}}
+function drawMap(){const box=$('map');box.textContent='';for(const t of job.tools){
+ const card=document.createElement('div');card.className='card fil',head=document.createElement('div'),meta=document.createElement('div'),row=document.createElement('div');
+ head.className='fh';meta.className='fmeta';row.className='lanes';
+ meta.append(text('div','T'+t.tool+' · '+(t.material||'unknown'),'ft'),text('div',t.grams?t.grams.toFixed(1)+' g':'','dim'));
+ head.append(spool(t.colour),meta,text('div',mapping[t.tool]?'→ '+laneName(mapping[t.tool]):'choose a lane','fto'));
+ for(const l of view.lanes){const b=document.createElement('button'),tx=document.createElement('div'),on=mapping[t.tool]==l.name;
+  b.type='button';b.className='lane'+(on?' on':'');b.disabled=busy||!l.filled;b.setAttribute('aria-pressed',on?'true':'false');b.dataset.lane=l.name;b.title=l.name+(l.extruder?' ('+l.extruder+')':'');
+  tx.append(text('div',laneName(l.name),'ln'),text('div',l.filled?(l.material||'unset'):'empty','dim'));b.append(spool(l.colour,!l.filled),tx);
+  b.onclick=()=>choose(t.tool,l.name);row.append(b)}
+ card.append(head,row);box.append(card)}}
 function choose(tool,lane){if(!view.share)for(const k in mapping)if(k!=tool&&mapping[k]==lane)mapping[k]=mapping[tool];mapping[tool]=lane;draw()}
 function draw(){if(!view)return;$('mapbox').hidden=!view.afc||view.bypass||!job.tools.length;if(!$('mapbox').hidden)drawMap();
  const bad=problems(),warn=warnings(),m=$('message');m.textContent='';if(bad.length)m.append(text('div',bad.join(' '),'bad'));if(warn.length)m.append(text('div',warn.join(' '),'warn'));
  if(view.printing)m.append(text('div',view.queue_uploads?'The printer is printing. With Upload and Print, Moonraker adds this file to its print queue.':'The printer is printing, and Moonraker has queue_gcode_uploads off, so this file will be stored but not queued or printed.','warn'));
  $('apply').disabled=busy||bad.length>0;for(const id of ['refresh','auto','cancel','skip'])$(id).disabled=busy;
  $('auto').hidden=$('mapbox').hidden}
+function dim(id,off){$(id).classList.toggle('off',!!off)}
 function load(state){view=state;mapping=Object.assign({},state.mapping);
- $('status').textContent='Printer: '+(state.state||'unknown');const box=$('options');box.textContent='';
- for(const o of state.options){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.dataset.option=o.id;i.checked=o.on;l.append(i,' '+o.label);box.append(l)}
- const bm=$('bed_mesh');bm.disabled=!state.mesh_ok||state.adaptive_mesh;if(bm.disabled)bm.checked=false;$('meshnote').textContent=!state.mesh_ok?'(not on this printer)':state.adaptive_mesh?'(COSMOS already makes a mesh every print)':'';
- const pg=$('purge');pg.disabled=!state.purge_ok;if(pg.disabled){pg.checked=false;$('purge_length').disabled=true}$('purgenote').textContent=state.purge_ok?'(empty = the printer\'s own length)':'(not on this printer)';
+ const st=$('status');st.hidden=false;st.textContent='Printer '+(state.state||'unknown');st.className='chip st '+(['standby','complete','ready','cancelled'].includes(state.state)?'ok':['printing','paused'].includes(state.state)?'busy':'');
+ for(const o of state.options){const l=document.createElement('label'),i=document.createElement('input');l.className='card opt';i.type='checkbox';i.dataset.option=o.id;i.checked=o.on;l.append(i,text('span',o.label,'tx'));$('options').append(l)}
+ const bm=$('bed_mesh');bm.disabled=!state.mesh_ok||state.adaptive_mesh;if(bm.disabled)bm.checked=false;dim('meshrow',bm.disabled);$('meshnote').textContent=!state.mesh_ok?'(not on this printer)':state.adaptive_mesh?'(COSMOS already makes a mesh every print)':'';
+ const pg=$('purge');pg.disabled=!state.purge_ok;if(pg.disabled){pg.checked=false;$('purge_length').disabled=true}dim('purgerow',pg.disabled);$('purgenote').textContent=state.purge_ok?'':'(not on this printer)';
+ $('purge_length').placeholder='default';
  const t=state.timelapse;$('tl').hidden=!t;if(t){$('timelapse').checked=t.on;
-  $('tlnote').textContent=!t.enabled||t.mode!='layermacro'?'(ticking this turns on layer timelapse on the printer)':''}
+  $('tlnote').textContent=!t.enabled||t.mode!='layermacro'?'(turning this on also enables layer timelapse on the printer)':''}
  draw()}
 function options(){const out={quick_shaper:$('quick_shaper').checked,bed_mesh:$('bed_mesh').checked&&!$('bed_mesh').disabled,purge:$('purge').checked&&!$('purge').disabled,purge_length:$('purge_length').value};document.querySelectorAll('[data-option]').forEach(i=>out[i.dataset.option]=i.checked);
- 
  return out}
-window.orca.onMessage(d=>{if(d.kind=='progress'){$('message').textContent=d.message;return}busy=false;if(d.kind=='state')load(d);else if(d.kind=='mapping'){mapping=d.mapping;draw()}
- else if(d.kind=='error'){if(!view){$('status').textContent='';}$('message').textContent='';$('message').append(text('div',d.message,'bad'));$('apply').disabled=!view;for(const id of ['refresh','auto','cancel','skip'])$(id).disabled=false}});
+window.orca.onMessage(d=>{if(d.kind=='progress'){$('message').textContent='';$('message').append(text('div',d.message,'prog'));return}busy=false;if(d.kind=='state')load(d);else if(d.kind=='mapping'){mapping=d.mapping;draw()}
+ else if(d.kind=='error'){if(!view){$('status').hidden=true}$('message').textContent='';$('message').append(text('div',d.message,'bad'));$('apply').disabled=!view;for(const id of ['refresh','auto','cancel','skip'])$(id).disabled=false}});
 $('refresh').onclick=()=>{busy=true;draw();send({action:'read'})};$('auto').onclick=()=>{send({action:'auto'})};
 $('cancel').onclick=()=>send({action:'cancel'});$('skip').onclick=()=>send({action:'skip'});
 $('apply').onclick=()=>{busy=true;draw();send({action:'apply',mapping,options:options(),timelapse:view.timelapse?$('timelapse').checked:null})};
@@ -894,7 +930,7 @@ if orca is not None:
                 log("job read: %d tool(s), plugin %s" % (len(job["tools"]), job["plugin"]))
                 session = SetupSession(Moonraker(address, str(get("printhost_apikey") or "")), job, path)
                 session.window = orca.host.ui.create_window(
-                    html=page_html(job), title="Centauri COSMOS Send " + VERSION, width=640, height=620,
+                    html=page_html(job), title="Centauri COSMOS Send " + VERSION, width=680, height=760,
                     on_message=session.on_message, on_close=lambda: session.finish(session.result),
                     style=orca.host.ui.WINDOW_MODAL)
             except Exception as error:  # a setup problem must not stop an ordinary send
