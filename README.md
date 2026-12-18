@@ -55,6 +55,14 @@ The window won't let you continue if a chosen lane is empty, two filaments share
 
 Lane changes are made on the printer with `SET_MAP`, the same as from the printer's own mapping screen, so they stay in place after the print.
 
+## If nothing happens
+
+The plugin shows as active as soon as it is installed, but it has no button or menu of its own. It runs when a print is sent to the printer, and only for a Centauri profile. Check that:
+
+- The printer profile has "Centauri" in its name, such as the Elegoo Centauri Carbon profile.
+- The printer's IP address is entered as the print host in the printer settings. Without one, Orca only offers **Export G-code**, and the plugin has nothing to send.
+- You are clicking **Send Print**, not exporting a file.
+
 ## The options
 
 **Quick resonance check.** Homes the printer, then measures X and Y with a sweep from 20 to 90 Hz, about 35 seconds per axis. The result is applied with `SET_INPUT_SHAPER`, so it holds for the current session only. Nothing is written to `printer.cfg`, Klipper doesn't restart, and your saved shaper values come back at the next restart. The camera is paused during the test and started again afterward. This needs a working accelerometer and a `[resonance_tester]` section in the printer config, which COSMOS normally includes. If a result looks wrong (outside 10 to 150 Hz), it isn't applied.

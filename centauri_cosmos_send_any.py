@@ -6,7 +6,7 @@
 # name = "Centauri COSMOS Send"
 # description = "For the Elegoo Centauri Carbon on COSMOS firmware: pick which Canvas lane each filament uses when you hit Send Print, plus per-print options: quick resonance check, bed mesh, purge old filament and timelapse."
 # author = "Red Beard Custom Printing"
-# version = "1.8.0"
+# version = "1.8.1"
 # ///
 import json
 import os
@@ -26,7 +26,7 @@ except ImportError:
     orca = None
 
 MAX_JOB_BYTES = 1024 * 1024 * 1024
-VERSION = "v1.8.0"
+VERSION = "v1.8.1"
 WINDOW_LOAD_SECONDS = 20  # the setup page must ask for the printer within this
 WINDOW_IDLE_SECONDS = 600  # a window nobody answers is closed after this
 JOB_WINDOW_BYTES = 4 * 1024 * 1024  # read_job looks at this much of each end of a big file
@@ -815,6 +815,11 @@ def page_html(job):
     return PAGE.replace("__JOB__", json.dumps(job).replace("<", "\\u003c"))
 
 
+NO_ADDRESS_NOTE = ("The setup window opens when you send a print to the printer, and this profile has no printer address, "
+                   "so the G-code was only exported. To use it: open the printer settings, enter the Centauri's IP address as "
+                   "the print host, then slice and click Send Print.")
+_no_address_noted = False
+
 USE_3MF_NOTE = ("This print is being sent unchanged, without the setup window, because the printer "
                 "profile has \"Use 3MF instead of G-code\" on.\n\nTurn it off under Printer settings > "
                 "Basic information, save the profile, then slice and send again.")
@@ -917,6 +922,11 @@ if orca is not None:
             if not is_centauri(get):
                 return orca.ExecutionResult.skipped("Not a Centauri profile.")
             if str(ctx.host or "File").strip().lower() == "file":
+                global _no_address_noted
+                if not address and not _no_address_noted and not is_3mf_send(path, ctx.output_name):
+                    # Said once per session, so a profile with no address doesn't just look like a plugin that does nothing
+                    _no_address_noted = True
+                    orca.host.ui.message(NO_ADDRESS_NOTE, "Centauri COSMOS Send")
                 if is_3mf_send(path, ctx.output_name):
                     # Orca runs this send on the UI thread, where waiting for a window hangs it
                     orca.host.ui.message(USE_3MF_NOTE, "Centauri COSMOS Send")

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1
+
+- Exporting G-code with a Centauri profile that has no printer address now says why the setup window didn't open and what to set, once per session. Before, it did nothing, which looked like a plugin that wasn't working.
+
 ## 1.8.0
 
 - New setup window. Each filament gets a card with a button for every Canvas lane, showing the spool colour and material, so you pick a lane with one click instead of a dropdown. Options are cards with switches, and the buttons sit in a bar at the bottom.
