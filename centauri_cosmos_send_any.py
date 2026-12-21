@@ -6,7 +6,7 @@
 # name = "Centauri COSMOS Send"
 # description = "For the Elegoo Centauri Carbon on COSMOS firmware: pick which Canvas lane each filament uses when you hit Send Print, plus per-print options: quick resonance check, bed mesh, purge old filament and timelapse."
 # author = "Red Beard Custom Printing"
-# version = "1.8.1"
+# version = "1.9.0"
 # ///
 import json
 import os
@@ -26,7 +26,7 @@ except ImportError:
     orca = None
 
 MAX_JOB_BYTES = 1024 * 1024 * 1024
-VERSION = "v1.8.1"
+VERSION = "v1.9.0"
 WINDOW_LOAD_SECONDS = 20  # the setup page must ask for the printer within this
 WINDOW_IDLE_SECONDS = 600  # a window nobody answers is closed after this
 JOB_WINDOW_BYTES = 4 * 1024 * 1024  # read_job looks at this much of each end of a big file
@@ -196,6 +196,22 @@ def _number(values, index):
         return 0.0
 
 
+BED_KEYS = (("textured cool", "textured_cool_plate_temp_initial_layer"), ("textured", "textured_plate_temp_initial_layer"),
+            ("cool", "cool_plate_temp_initial_layer"), ("engineering", "eng_plate_temp_initial_layer"),
+            ("high temp", "hot_plate_temp_initial_layer"))
+
+
+def _bed_temperature(stats):
+    """The first-layer bed temperature for the plate type the file was sliced for, or 0."""
+    plate = (stats.get("curr_bed_type") or "").lower()
+    keys = [key for word, key in BED_KEYS if word in plate] + [key for _, key in BED_KEYS] + ["bed_temperature_initial_layer_single"]
+    for key in keys:
+        value = _number(_split_list(stats.get(key)), 0)
+        if value > 0:
+            return value
+    return 0
+
+
 def read_job(path, name=""):
     """What the setup window shows, from the slicer's comments in the working file."""
     if os.path.getsize(path) > MAX_JOB_BYTES:
@@ -248,7 +264,7 @@ def read_job(path, name=""):
                 continue
             if re.match(r"^;\s*(?:LAYER_CHANGE|CHANGE_LAYER)\s*$", text):
                 layer_marks += 1
-            match = re.match(r"^;\s*([^=]{1,80}?)\s*=\s*(.*)$", text)
+            match = re.match(r"^;\s*([^=:]{1,80}?)\s*[=:]\s*(.*)$", text)
             if match:
                 stats[match.group(1)] = match.group(2).strip()
     types = _split_list(stats.get("filament_type"), ";")
@@ -262,9 +278,18 @@ def read_job(path, name=""):
         "colour": colours[i] if i < len(colours) else "",
         "grams": _number(grams, i),
     } for i in used if i < TOOL_COUNT]
+    nozzles = _split_list(stats.get("nozzle_temperature_initial_layer") or stats.get("nozzle_temperature"))
+    for entry in tools:
+        entry["nozzle"] = _number(nozzles, entry["tool"]) if len(nozzles) > 1 else _number(nozzles, 0)
+    layers = int(_number([stats.get("total layer number")], 0)) or None
+    changes = stats.get("total filament change")
     return {
         "name": name or os.path.basename(path),
         "tools": tools,
+        "grams": round(sum(entry["grams"] for entry in tools), 1),
+        "layers": layers,
+        "changes": int(_number([changes], 0)) if changes is not None else None,
+        "bed": _bed_temperature(stats),
         "time": stats.get("estimated printing time (normal mode)") or stats.get("model printing time") or "",
         "thumbnail": thumbnail,
         "has_frames": has_frames,
@@ -702,30 +727,39 @@ def view_state(snap, job):
 # --- the window
 
 PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><style>
-:root{--fg:#1c2330;--bg:#f3f4f7;--dim:#667085;--acc:#1f8f7e;--accfg:#fff;--bad:#c23a3a;--warn:#a85f00;--line:rgba(127,127,127,.26);--card:rgba(127,127,127,.09)}
-@media (prefers-color-scheme:dark){:root{--fg:#e8ebf0;--bg:#1b1f26;--dim:#9aa3b2;--acc:#38b9a4;--accfg:#04201a;--bad:#ff8080;--warn:#f0b34a}}
+:root{--fg:#1c2330;--bg:#f3f4f7;--dim:#667085;--acc:#1f8f7e;--accfg:#fff;--bad:#c23a3a;--warn:#a85f00;--line:rgba(127,127,127,.26);--card:rgba(127,127,127,.09);--blk:#3a4352;--brass:#c9a24a}
+@media (prefers-color-scheme:dark){:root{--fg:#e8ebf0;--bg:#1b1f26;--dim:#9aa3b2;--acc:#38b9a4;--accfg:#04201a;--bad:#ff8080;--warn:#f0b34a;--blk:#566073}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--orca-bg,var(--bg));color:var(--orca-fg,var(--fg));font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{padding:16px 18px 92px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .dim{color:var(--dim);font-size:12px}
-.hero{position:relative;overflow:hidden;display:flex;gap:14px;align-items:center;padding-top:18px}
+.hero{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding-top:18px}
 .hero:before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#e5484d 0 25%,#f5a524 25% 50%,#2fb6a8 50% 75%,#8896ab 75%)}
-#thumbbox{width:76px;height:76px;flex:none;border-radius:12px;background:rgba(127,127,127,.14);display:flex;align-items:center;justify-content:center;overflow:hidden}
+#thumbbox{width:84px;height:84px;flex:none;border-radius:12px;background:rgba(127,127,127,.14);display:flex;align-items:center;justify-content:center;overflow:hidden}
 #thumbbox img{width:100%;height:100%;object-fit:contain}#thumbbox svg{width:38px;height:38px;color:var(--dim)}
-.info{min-width:0}h1{font-size:18px;line-height:1.25;margin:0 0 8px;overflow-wrap:anywhere}
+.info{flex:1;min-width:220px}h1{font-size:18px;line-height:1.25;margin:0 0 8px;overflow-wrap:anywhere}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;background:rgba(127,127,127,.14);font-size:12px}
 .chip.st:before{content:"";width:7px;height:7px;border-radius:50%;background:#8896ab}.chip.st.ok:before{background:#2fb67a}.chip.st.busy:before{background:#f5a524}
+.rig{text-align:right;font-size:12px;color:var(--dim);display:flex;flex-direction:column;align-items:flex-end;gap:5px}.rig b{color:var(--fg);font-size:13px;font-weight:600}
 h2{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);margin:20px 4px 8px;font-weight:600}
-.sp{position:relative;display:inline-block;flex:none;width:28px;height:28px;border-radius:50%;background:var(--c,#8896ab);border:1px solid rgba(127,127,127,.7)}
-.sp:after{content:"";position:absolute;top:8px;left:8px;right:8px;bottom:8px;border-radius:50%;background:var(--orca-bg,var(--bg));border:1px solid rgba(127,127,127,.55)}
+.sp{position:relative;display:inline-block;flex:none;width:24px;height:24px;border-radius:50%;background:var(--c,#8896ab);border:1px solid rgba(127,127,127,.7)}
+.sp:after{content:"";position:absolute;top:7px;left:7px;right:7px;bottom:7px;border-radius:50%;background:var(--orca-bg,var(--bg));border:1px solid rgba(127,127,127,.55)}
 .sp.empty{background:transparent;border:2px dashed rgba(127,127,127,.55)}.sp.empty:after{display:none}
-.fil{margin-top:10px}.fh{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.ft{font-weight:600}.fmeta{flex:1;min-width:0}.fto{font-size:13px;color:var(--acc);font-weight:600}
-.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
-.lane{display:flex;align-items:center;gap:9px;padding:8px 10px;text-align:left;border-radius:11px;border:1.5px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}
+#map{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.fil{padding:12px 12px 12px}.fh{display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.ft{font-weight:600}.fmeta{flex:1;min-width:0}.fto{font-size:12px;color:var(--acc);font-weight:600;white-space:nowrap}
+.stage{--f:#8896ab;display:flex;align-items:center;justify-content:center;gap:18px;padding:8px 10px;border-radius:11px;background:rgba(127,127,127,.1);margin-bottom:10px}
+.art{width:84px;flex:none}.art svg{display:block;width:100%;height:auto;overflow:visible}
+.stage .flow,.stage .drip{fill:var(--f);stroke:rgba(127,127,127,.55);stroke-width:1}.stage .flow{stroke:none}
+.stage.none .flow,.stage.none .drip{display:none}
+.read{min-width:84px}.read .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.read .temp{font-size:28px;font-weight:700;line-height:1.1}.read .on{margin-top:4px}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:6px}
+.lane{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 4px;text-align:center;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}
 .lane:hover:not(:disabled){border-color:var(--acc)}.lane.on{border-color:var(--acc);background:rgba(56,185,164,.14);box-shadow:0 0 0 1px var(--acc) inset}
-.lane:disabled{cursor:default;opacity:.55}.lane .ln{font-weight:600;font-size:13px;line-height:1.2}
+.lane:disabled{cursor:default;opacity:.55}.lane .ln{font-weight:600;font-size:12px;line-height:1.2}.lane .dim{font-size:11px;line-height:1.1}
+.mapbar{display:flex;justify-content:center;margin-top:12px}
 #options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .opt{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px;padding:12px 14px;cursor:pointer}
 .opt .ic{order:1;width:22px;height:22px;color:var(--acc);flex:none}.opt .tt{order:2;flex:1;min-width:0}.opt input[type=checkbox]{order:3}
@@ -746,8 +780,9 @@ button.btn.main{background:var(--acc);color:var(--accfg);border-color:var(--acc)
 button.btn:disabled{opacity:.45;cursor:default}
 </style></head><body><div class="wrap">
 <div class="card hero"><div id="thumbbox"><img id="thumb" hidden alt=""><svg id="thumbph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h5c4 0 4 6 8 6M3 10h5c3 0 3-2 5-2M3 14h5c3 0 3 2 5 2M3 18h5c4 0 4-6 8-6"/><path d="M16 12h5M18.5 9.5 21 12l-2.5 2.5"/></svg></div>
-<div class="info"><h1 id="name"></h1><div class="chips"><span id="facts" class="chips"></span><span class="chip st" id="status">Reading the printer...</span></div></div></div>
-<div id="mapbox" hidden><h2>Filament to lane</h2><div id="map"></div></div>
+<div class="info"><h1 id="name"></h1><div id="facts" class="chips"></div></div>
+<div class="rig"><b id="rigname"></b><span class="chip st" id="status">Reading the printer...</span></div></div>
+<div id="mapbox" hidden><h2>Filament to lane</h2><div id="map"></div><div class="mapbar"><button class="btn" id="auto">Auto match colours</button></div></div>
 <h2>This print only</h2>
 <div id="options">
 <label class="card opt" id="shaperrow"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3l2.5-7 4 14 3-10 2 3h5.5"/></svg><input type="checkbox" id="quick_shaper"><span class="tt"><span class="tx">Quick resonance check</span><br><span class="dim">About a minute. This print only, nothing is saved.</span></span></label>
@@ -757,16 +792,24 @@ button.btn:disabled{opacity:.45;cursor:default}
 </div>
 <div id="message"></div>
 <div class="dim" id="ver"></div></div>
-<div class="foot"><button class="btn ghost" id="refresh">Refresh</button><button class="btn ghost" id="auto">Auto match</button><span class="gap"></span>
+<div class="foot"><button class="btn ghost" id="refresh">Refresh</button><span class="gap"></span>
 <button class="btn ghost" id="cancel">Cancel send</button><button class="btn" id="skip">Send unchanged</button><button id="apply" class="btn main" disabled>Apply &amp; send</button></div>
 <script>
 const job=__JOB__;const $=id=>document.getElementById(id);let view=null,mapping={},busy=false;
 const send=m=>window.orca.postMessage(m);
 const text=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e};
-const spool=(c,empty)=>{const s=document.createElement('span');s.className='sp'+(empty?' empty':'');if(/^#?[0-9a-f]{3,8}$/i.test(c||''))s.style.setProperty('--c',c[0]=='#'?c:'#'+c);return s};
+const hex=c=>/^#?[0-9a-f]{3,8}$/i.test(c||'')?(c[0]=='#'?c:'#'+c):'';
+const spool=(c,empty)=>{const s=document.createElement('span');s.className='sp'+(empty?' empty':'');if(hex(c))s.style.setProperty('--c',hex(c));return s};
 const laneName=n=>{const m=/_(\d+)$/.exec(n||'');return m?'Lane '+m[1]:(n||'')};
-$('name').textContent=job.name;$('ver').textContent='Plugin '+job.plugin;
-for(const part of [job.time,job.tools.map(t=>'T'+t.tool+' '+t.material).join(' / ')].filter(Boolean))$('facts').append(text('span',part,'chip'));
+// The nozzle drawing is static markup. Its filament and drip take the colour of the chosen lane.
+const HOT='<svg viewBox="0 0 84 118" aria-hidden="true"><rect class="flow" x="39" y="0" width="6" height="86" rx="3"/>'+
+ '<g fill="rgba(127,127,127,.5)"><rect x="24" y="16" width="36" height="4" rx="2"/><rect x="24" y="24" width="36" height="4" rx="2"/><rect x="24" y="32" width="36" height="4" rx="2"/><rect x="24" y="40" width="36" height="4" rx="2"/></g>'+
+ '<rect x="36" y="14" width="12" height="34" rx="2" fill="none" stroke="rgba(127,127,127,.6)" stroke-width="1.5"/>'+
+ '<rect x="20" y="50" width="44" height="26" rx="7" fill="var(--blk)" stroke="rgba(127,127,127,.5)"/><circle cx="31" cy="63" r="3.2" fill="#f08a24"/><circle cx="53" cy="63" r="3.2" fill="#38b9a4"/>'+
+ '<path d="M29 76h26l-7 15H36z" fill="var(--brass)" stroke="rgba(0,0,0,.25)"/><rect x="39" y="91" width="6" height="4" fill="var(--brass)"/>'+
+ '<path class="drip" d="M42 98c3 4 5 6.5 5 9a5 5 0 0 1-10 0c0-2.500 2-5 5-9z"/></svg>';
+$('name').textContent=job.name;$('ver').textContent='Plugin '+job.plugin;$('rigname').textContent=job.printer||'';
+for(const part of [job.time,job.grams?job.grams.toFixed(0)+' g':'',job.layers?job.layers+' layers':'',job.changes?job.changes+' filament changes':'',job.bed?'Bed '+Math.round(job.bed)+'\u00b0':''].filter(Boolean))$('facts').append(text('span',part,'chip'));
 if(job.thumbnail){$('thumb').src='data:image/png;base64,'+job.thumbnail;$('thumb').hidden=false;$('thumbph').style.display='none'}
 function problems(){const out=[];if(!view)return ['-'];if(view.blocked)out.push(view.blocked);
  if(view.afc&&!view.bypass){const seen={};for(const t of job.tools){const n=mapping[t.tool],l=view.lanes.find(x=>x.name==n);
@@ -775,21 +818,24 @@ function problems(){const out=[];if(!view)return ['-'];if(view.blocked)out.push(
 function warnings(){const out=[];if(!view||!view.afc||view.bypass)return out;for(const t of job.tools){const l=view.lanes.find(x=>x.name==mapping[t.tool]);
  if(l&&l.material&&t.material&&l.material.replace(/\W/g,'').toUpperCase()!=t.material.replace(/\W/g,'').toUpperCase())out.push('T'+t.tool+' was sliced for '+t.material+', '+l.name+' has '+l.material+'.')}return out}
 function drawMap(){const box=$('map');box.textContent='';for(const t of job.tools){
- const card=document.createElement('div');card.className='card fil',head=document.createElement('div'),meta=document.createElement('div'),row=document.createElement('div');
- head.className='fh';meta.className='fmeta';row.className='lanes';
- meta.append(text('div','T'+t.tool+' · '+(t.material||'unknown'),'ft'),text('div',t.grams?t.grams.toFixed(1)+' g':'','dim'));
- head.append(spool(t.colour),meta,text('div',mapping[t.tool]?'→ '+laneName(mapping[t.tool]):'choose a lane','fto'));
- for(const l of view.lanes){const b=document.createElement('button'),tx=document.createElement('div'),on=mapping[t.tool]==l.name;
+ const card=document.createElement('div'),head=document.createElement('div'),meta=document.createElement('div'),stage=document.createElement('div'),art=document.createElement('div'),read=document.createElement('div'),row=document.createElement('div');
+ const cur=view.lanes.find(x=>x.name==mapping[t.tool]),shown=cur&&cur.filled?(hex(cur.colour)||'#8896ab'):'';
+ card.className='card fil';head.className='fh';meta.className='fmeta';row.className='lanes';stage.className='stage'+(shown?'':' none');read.className='read';art.className='art';
+ if(shown)stage.style.setProperty('--f',shown);art.innerHTML=HOT;
+ meta.append(text('div','T'+t.tool+' \u00b7 '+(t.material||'unknown'),'ft'),text('div',t.grams?t.grams.toFixed(1)+' g':'','dim'));
+ head.append(spool(t.colour),meta,text('div',mapping[t.tool]?'\u2192 '+laneName(mapping[t.tool]):'choose a lane','fto'));
+ read.append(text('div','Nozzle','k'),text('div',t.nozzle?Math.round(t.nozzle)+'\u00b0':'\u2013','temp'),text('div',cur&&cur.filled?laneName(cur.name)+(cur.material?' \u00b7 '+cur.material:''):'no lane','dim on'));
+ stage.append(art,read);
+ for(const l of view.lanes){const b=document.createElement('button'),on=mapping[t.tool]==l.name;
   b.type='button';b.className='lane'+(on?' on':'');b.disabled=busy||!l.filled;b.setAttribute('aria-pressed',on?'true':'false');b.dataset.lane=l.name;b.title=l.name+(l.extruder?' ('+l.extruder+')':'');
-  tx.append(text('div',laneName(l.name),'ln'),text('div',l.filled?(l.material||'unset'):'empty','dim'));b.append(spool(l.colour,!l.filled),tx);
+  b.append(spool(l.colour,!l.filled),text('div',laneName(l.name),'ln'),text('div',l.filled?(l.material||'unset'):'empty','dim'));
   b.onclick=()=>choose(t.tool,l.name);row.append(b)}
- card.append(head,row);box.append(card)}}
+ card.append(head,stage,row);box.append(card)}}
 function choose(tool,lane){if(!view.share)for(const k in mapping)if(k!=tool&&mapping[k]==lane)mapping[k]=mapping[tool];mapping[tool]=lane;draw()}
 function draw(){if(!view)return;$('mapbox').hidden=!view.afc||view.bypass||!job.tools.length;if(!$('mapbox').hidden)drawMap();
  const bad=problems(),warn=warnings(),m=$('message');m.textContent='';if(bad.length)m.append(text('div',bad.join(' '),'bad'));if(warn.length)m.append(text('div',warn.join(' '),'warn'));
  if(view.printing)m.append(text('div',view.queue_uploads?'The printer is printing. With Upload and Print, Moonraker adds this file to its print queue.':'The printer is printing, and Moonraker has queue_gcode_uploads off, so this file will be stored but not queued or printed.','warn'));
- $('apply').disabled=busy||bad.length>0;for(const id of ['refresh','auto','cancel','skip'])$(id).disabled=busy;
- $('auto').hidden=$('mapbox').hidden}
+ $('apply').disabled=busy||bad.length>0;for(const id of ['refresh','auto','cancel','skip'])$(id).disabled=busy}
 function dim(id,off){$(id).classList.toggle('off',!!off)}
 function load(state){view=state;mapping=Object.assign({},state.mapping);
  const st=$('status');st.hidden=false;st.textContent='Printer '+(state.state||'unknown');st.className='chip st '+(['standby','complete','ready','cancelled'].includes(state.state)?'ok':['printing','paused'].includes(state.state)?'busy':'');
@@ -937,10 +983,11 @@ if orca is not None:
                 log("reading job")
                 job = read_job(path, ctx.output_name or "")
                 job["plugin"] = "%s - %s" % (VERSION, os.path.abspath(__file__))
+                job["printer"] = str(get("printer_settings_id") or "").strip()
                 log("job read: %d tool(s), plugin %s" % (len(job["tools"]), job["plugin"]))
                 session = SetupSession(Moonraker(address, str(get("printhost_apikey") or "")), job, path)
                 session.window = orca.host.ui.create_window(
-                    html=page_html(job), title="Centauri COSMOS Send " + VERSION, width=680, height=760,
+                    html=page_html(job), title="Centauri COSMOS Send " + VERSION, width=700, height=820,
                     on_message=session.on_message, on_close=lambda: session.finish(session.result),
                     style=orca.host.ui.WINDOW_MODAL)
             except Exception as error:  # a setup problem must not stop an ordinary send

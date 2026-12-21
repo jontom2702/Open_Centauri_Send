@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+
+- Redesigned setup window. Each filament now has its own card with a nozzle drawing that fills with the colour of the lane you pick, the nozzle temperature it was sliced for, and a row of lane buttons.
+- The header shows the print time, filament weight, layer count, number of filament changes and bed temperature, plus the printer name and its state.
+- "Auto match colours" moved under the cards. Nothing about how the plugin works has changed.
+
 ## 1.8.1
 
 - Exporting G-code with a Centauri profile that has no printer address now says why the setup window didn't open and what to set, once per session. Before, it did nothing, which looked like a plugin that wasn't working.
