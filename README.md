@@ -6,7 +6,7 @@
 
 <p align="center">
   An OrcaSlicer plugin for the Elegoo Centauri Carbon running COSMOS firmware.<br>
-  Pick which Canvas lane each filament uses when you hit Send Print.
+  Pick which Canvas lane each filament uses when you send a print.
 </p>
 
 <p align="center">
@@ -43,10 +43,21 @@ Nothing happens unless you switch it on, and **Send unchanged** sends the file e
 
 Orca may ask for permission when the plugin connects to your printer or edits the G-code. Approve those prompts, because the plugin can't work without them.
 
+## Turn it on (one time)
+
+Installing the plugin isn't enough. OrcaSlicer runs it only after you add it to your process profile.
+
+![Set Process to Advanced, open Others, press Add plugin, pick Centauri COSMOS Send and press OK](assets/turn-it-on.webp)
+
+1. In **Process**, set the switch to **Advanced**. The plugin box is hidden in Simple mode.
+2. Open the **Others** tab and scroll down to **Slicing Pipeline Plugin**.
+3. Press **Add plugin**, pick **Centauri COSMOS Send** and press **OK**.
+4. Save the process profile so it stays on. If you use more than one process profile, do this for each.
+
 ## Using it
 
 1. Slice as usual with your Centauri profile.
-2. Click **Send Print**. The setup window opens and reads the printer.
+2. Click **Print**, then **Upload and Print**. The setup window opens and reads the printer.
 3. Click a lane for each filament. **Auto match** picks the closest loaded lane for each one, matching the material first and then the colour.
 4. Switch on any per-print options you want.
 5. Click **Apply & send**.
@@ -59,9 +70,10 @@ Lane changes are made on the printer with `SET_MAP`, the same as from the printe
 
 The plugin shows as active as soon as it is installed, but it has no button or menu of its own. It runs when a print is sent to the printer, and only for a Centauri profile. Check that:
 
+- It is added under **Process > Others > Slicing Pipeline Plugin** in the process profile you are using. This is the usual reason. See [Turn it on](#turn-it-on-one-time).
 - The printer profile has "Centauri" in its name, such as the Elegoo Centauri Carbon profile.
 - The printer's IP address is entered as the print host in the printer settings. Without one, Orca only offers **Export G-code**, and the plugin has nothing to send.
-- You are clicking **Send Print**, not exporting a file.
+- You are clicking **Print** and then **Upload and Print**, not exporting a file.
 
 ## The options
 
@@ -80,7 +92,7 @@ The plugin changes nothing else in the file. The extra lines above go in only wh
 | System | Status |
 | --- | --- |
 | Windows with a Centauri Carbon on COSMOS | Used on real prints |
-| Linux | Run in a Linux environment against a simulated printer, including the setup window in a WebKit browser. Not run inside Orca on a Linux desktop. |
+| Linux | Run inside OrcaSlicer 2.5.4 from slicing to upload, against a simulated printer. Not tried with a real printer. |
 | macOS | Not tested |
 
 The plugin is a single Python file with no dependencies, and it behaves the same on every system. If something doesn't work on Linux or macOS, please open an issue.
